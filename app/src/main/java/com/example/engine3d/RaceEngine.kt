@@ -8,6 +8,7 @@ import com.example.data.CarSpec
 import com.example.data.CarUpgrades
 import com.example.data.CareerStage
 import com.example.data.GameCatalog
+import com.example.data.GraphicsQuality
 import com.example.data.HudSnapshot
 import com.example.data.MinimapRacerDot
 import com.example.data.PaintColor
@@ -132,6 +133,7 @@ class RaceEngine(
     // 0 = Terceira Pessoa (principal), 1 = Cinema (câmeras alinhadas ao mapa)
     @Volatile var cameraMode: Int = 0
         private set
+    @Volatile var graphicsQuality: GraphicsQuality = GraphicsQuality.HIGH
     val freeRoamCameraMode: Int
         get() = cameraMode
 
@@ -1031,20 +1033,25 @@ class RaceEngine(
     private fun callout(text: String, duration: Float) { calloutText = text; calloutTimer = duration }
 
     private fun emitParticle(x: Float, y: Float, z: Float, vx: Float, vy: Float, vz: Float, life: Float, size: Float, r: Float, g: Float, b: Float) {
+        val cap = graphicsQuality.maxParticles.coerceIn(1, particles.size)
+        if (nextParticleIdx >= cap) nextParticleIdx = 0
         val p = particles[nextParticleIdx]
-        nextParticleIdx = (nextParticleIdx + 1) % particles.size
+        nextParticleIdx = (nextParticleIdx + 1) % cap
         p.active = true; p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz
         p.life = life; p.maxLife = life; p.size = size; p.r = r; p.g = g; p.b = b
     }
 
     private fun spawnTireSkids(r: RacerState) {
+        val cap = graphicsQuality.maxSkidMarks.coerceIn(0, skidMarks.size)
+        if (cap == 0) return
         val yawDeg = Math.toDegrees(r.yawRad.toDouble()).toFloat()
         for (side in listOf(-0.82f, 0.82f)) {
+            if (nextSkidIdx >= cap) nextSkidIdx = 0
             val s = skidMarks[nextSkidIdx]
-            nextSkidIdx = (nextSkidIdx + 1) % skidMarks.size
+            nextSkidIdx = (nextSkidIdx + 1) % cap
             s.active = true
             s.x = r.worldPos.x - r.forward.x * 1.4f + r.right.x * side
-            s.y = r.worldPos.y + 0.055f
+            s.y = r.worldPos.y + 0.022f
             s.z = r.worldPos.z - r.forward.z * 1.4f + r.right.z * side
             s.yawDeg = yawDeg
             s.life = 7.5f; s.maxLife = 7.5f

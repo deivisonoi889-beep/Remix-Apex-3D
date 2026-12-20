@@ -6,6 +6,7 @@ import com.example.data.CarUpgrades
 import com.example.data.CareerStageProgress
 import com.example.data.ControlMode
 import com.example.data.GameCatalog
+import com.example.data.GraphicsQuality
 import com.example.data.PlayerProgress
 import com.example.data.StoryChapterProgress
 import com.example.data.TrackRecord
@@ -69,6 +70,10 @@ class LocalGameRepository(context: Context) {
 
     fun setControlMode(mode: ControlMode) {
         updateAndPersist { it.copy(controlMode = mode) }
+    }
+
+    fun setGraphicsQuality(quality: GraphicsQuality) {
+        updateAndPersist { it.copy(graphicsQuality = quality) }
     }
 
     fun selectCar(carId: String) {
@@ -315,6 +320,8 @@ class LocalGameRepository(context: Context) {
             val soundEnabled = root.optBoolean("soundEnabled", true)
             val modeName = root.optString("controlMode", ControlMode.BUTTONS.name)
             val controlMode = ControlMode.entries.firstOrNull { it.name == modeName } ?: ControlMode.BUTTONS
+            val gfxName = root.optString("graphicsQuality", GraphicsQuality.HIGH.name)
+            val graphicsQuality = GraphicsQuality.entries.firstOrNull { it.name == gfxName } ?: GraphicsQuality.HIGH
 
             val customObj = root.optJSONObject("customization")
             val customization = if (customObj != null) {
@@ -414,6 +421,7 @@ class LocalGameRepository(context: Context) {
                 selectedTrackId = selectedTrack,
                 soundEnabled = soundEnabled,
                 controlMode = controlMode,
+                graphicsQuality = graphicsQuality,
                 customization = customization,
                 upgrades = upgrades,
                 records = recordsMap,
@@ -436,6 +444,7 @@ class LocalGameRepository(context: Context) {
             put("selectedTrackId", p.selectedTrackId)
             put("soundEnabled", p.soundEnabled)
             put("controlMode", p.controlMode.name)
+            put("graphicsQuality", p.graphicsQuality.name)
             put("customization", JSONObject().apply {
                 p.customization.toFirestoreMap().forEach { (k, v) -> put(k, v) }
             })

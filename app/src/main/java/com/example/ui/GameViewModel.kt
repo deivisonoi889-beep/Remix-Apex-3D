@@ -9,6 +9,7 @@ import com.example.data.CarUpgrades
 import com.example.data.ControlMode
 import com.example.data.GameCatalog
 import com.example.data.GameScreen
+import com.example.data.GraphicsQuality
 import com.example.data.HudSnapshot
 import com.example.data.PlayerProgress
 import com.example.data.RacePhase
@@ -16,17 +17,23 @@ import com.example.data.RaceResult
 import com.example.data.StoryChapter
 import com.example.data.StoryChoiceOption
 import com.example.data.local.LocalGameRepository
+import com.example.data.remote.GlobalLeaderboardEntry
+import com.example.data.remote.GlobalLeaderboardRepository
 import com.example.engine3d.MinimapPoint
 import com.example.engine3d.RaceEngine
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
 class GameViewModel(
     application: Application
 ) : AndroidViewModel(application) {
     private val repository = LocalGameRepository(application)
+    private val leaderboardRepo = GlobalLeaderboardRepository(application)
     val soundEngine = SoundEngine()
 
     val raceEngine = RaceEngine(
@@ -59,11 +66,27 @@ class GameViewModel(
     private val _insufficientCoinsFlag = MutableStateFlow(false)
     val insufficientCoinsFlag: StateFlow<Boolean> = _insufficientCoinsFlag.asStateFlow()
 
+    private val _leaderboardTrackId = MutableStateFlow(progress.value.selectedTrackId)
+    val leaderboardTrackId: StateFlow<String> = _leaderboardTrackId.asStateFlow()
+
+    private val _leaderboardEntries = MutableStateFlow<List<GlobalLeaderboardEntry>>(emptyList())
+    val leaderboardEntries: StateFlow<List<GlobalLeaderboardEntry>> = _leaderboardEntries.asStateFlow()
+
+    private val _leaderboardLoading = MutableStateFlow(false)
+    val leaderboardLoading: StateFlow<Boolean> = _leaderboardLoading.asStateFlow()
+
+    private val _leaderboardError = MutableStateFlow<String?>(null)
+    val leaderboardError: StateFlow<String?> = _leaderboardError.asStateFlow()
+
+    private var previousScreenForLeaderboard: GameScreen = GameScreen.MENU
+    private var leaderboardJob: Job? = null
+
     init {
         viewModelScope.launch {
             repository.progress.collect { p ->
                 soundEngine.enabled = p.soundEnabled
                 raceEngine.input.useTilt = (p.controlMode == ControlMode.TILT)
+                raceEngine.graphicsQuality = p.graphicsQuality
                 val carIdToShow = if (_screen.value == GameScreen.GARAGE) _garagePreviewCarId.value else p.selectedCarId
                 applyEngineConfig(p.selectedTrackId, carIdToShow, p.selectedPaintId, p.customization, p.upgrades)
             }
@@ -118,6 +141,83 @@ class GameViewModel(
         _raceResult.value = null
         _screen.value = GameScreen.STORY
         raceEngine.setMode(RacePhase.MENU_ORBIT)
+    }
+
+    fun openGlobalLeaderboard(trackId: String = progress.value.selectedTrackId) {
+        if (_screen.value != GameScreen.GLOBAL_LEADERBOARD) {
+            previousScreenForLeaderboard = _screen.value
+        }
+        _isPaused.value = false
+        _leaderboardTrackId.value = trackId
+        _screen.value = GameScreen.GLOBAL_LEADERBOARD
+        raceEngine.setMode(RacePhase.MENU_ORBIT)
+        startObservingLeaderboard(trackId)
+    }
+
+    fun closeGlobalLeaderboard() {
+        leaderboardJob?.cancel()
+        leaderboardJob = null
+        val target = if (previousScreenForLeaderboard == GameScreen.RESULT && _raceResult.value != null) {
+            GameScreen.RESULT
+        } else {
+            GameScreen.MENU
+        }
+        _screen.value = target
+        if (target == GameScreen.MENU) {
+            raceEngine.setMode(RacePhase.MENU_ORBIT)
+        }
+    }
+
+    fun selectLeaderboardTrack(trackId: String) {
+        _leaderboardTrackId.value = trackId
+        startObservingLeaderboard(trackId)
+    }
+
+    fun onLeaderboardSignedIn() {
+        val trackId = _leaderboardTrackId.value
+        syncLocalRecordToGlobal(trackId)
+        startObservingLeaderboard(trackId)
+    }
+
+    private fun startObservingLeaderboard(trackId: String) {
+        leaderboardJob?.cancel()
+        if (leaderboardRepo.currentUserId() == null) {
+            _leaderboardEntries.value = emptyList()
+            _leaderboardLoading.value = false
+            _leaderboardError.value = null
+            return
+        }
+        _leaderboardLoading.value = true
+        _leaderboardError.value = null
+        leaderboardJob = viewModelScope.launch {
+            leaderboardRepo.observeTrackLeaderboard(trackId)
+                .catch { e ->
+                    if (e is CancellationException) throw e
+                    _leaderboardLoading.value = false
+                    _leaderboardError.value = "Não foi possível carregar o ranking agora."
+                }
+                .collect { list ->
+                    _leaderboardEntries.value = list
+                    _leaderboardLoading.value = false
+                }
+        }
+    }
+
+    private fun syncLocalRecordToGlobal(trackId: String) {
+        val rec = progress.value.records[trackId] ?: return
+        if (rec.bestRaceMs < 1000L || leaderboardRepo.currentUserId() == null) return
+        val car = GameCatalog.carById(progress.value.selectedCarId)
+        val track = GameCatalog.trackById(trackId)
+        viewModelScope.launch {
+            leaderboardRepo.submitRaceTime(
+                trackId = trackId,
+                carId = car.id,
+                carName = car.name,
+                totalTimeMs = rec.bestRaceMs,
+                bestLapMs = if (rec.bestLapMs >= 500L) rec.bestLapMs else rec.bestRaceMs,
+                laps = track.laps
+            )
+        }
     }
 
     fun openFreeRoam() {
@@ -312,6 +412,16 @@ class GameViewModel(
         repository.setControlMode(next)
     }
 
+    fun cycleGraphicsQuality() {
+        val next = progress.value.graphicsQuality.next()
+        setGraphicsQuality(next)
+    }
+
+    fun setGraphicsQuality(quality: GraphicsQuality) {
+        raceEngine.graphicsQuality = quality
+        repository.setGraphicsQuality(quality)
+    }
+
     fun updateTiltSteer(value: Float) {
         raceEngine.input.tiltSteer = value.coerceIn(-1f, 1f)
     }
@@ -330,6 +440,7 @@ class GameViewModel(
     }
 
     private fun handleRaceFinished(rawResult: RaceResult) {
+        val prevBestRaceMs = progress.value.records[rawResult.trackId]?.bestRaceMs ?: 0L
         val choiceBonus = if (rawResult.storyObjectiveMet) {
             raceEngine.activeStoryChoice?.bonusCoins ?: 0
         } else 0
@@ -355,13 +466,29 @@ class GameViewModel(
             unlockedCarNames = summary.unlockedCarNames,
             storyRewardCoins = summary.storyRewardCoins,
             unlockedNextChapterTitle = summary.unlockedNextChapterTitle,
-            storyCompletedNow = summary.storyCompletedNow
+            storyCompletedNow = summary.storyCompletedNow,
+            previousBestRaceMs = prevBestRaceMs
         )
+        if (leaderboardRepo.currentUserId() != null && rawResult.totalTimeMs >= 1000L) {
+            val car = GameCatalog.carById(progress.value.selectedCarId)
+            val laps = raceEngine.activeLaps
+            viewModelScope.launch {
+                leaderboardRepo.submitRaceTime(
+                    trackId = rawResult.trackId,
+                    carId = car.id,
+                    carName = car.name,
+                    totalTimeMs = rawResult.totalTimeMs,
+                    bestLapMs = if (rawResult.bestLapMs >= 500L) rawResult.bestLapMs else rawResult.totalTimeMs,
+                    laps = laps
+                )
+            }
+        }
         _screen.value = GameScreen.RESULT
     }
 
     override fun onCleared() {
         super.onCleared()
+        leaderboardJob?.cancel()
         soundEngine.release()
     }
 }

@@ -143,6 +143,67 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "GlobalLeaderboardEntry": {
+      "title": "GlobalLeaderboardEntry",
+      "description": "Fastest verified race completion time submitted by a signed-in real player for a specific track.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the submitting player."
+        },
+        "trackId": {
+          "type": "string",
+          "description": "Track catalog ID matching parent collection document."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player Google display name shown on the global board."
+        },
+        "carId": {
+          "type": "string",
+          "description": "Car catalog ID used for the best time."
+        },
+        "carName": {
+          "type": "string",
+          "description": "Car display name used for the best time."
+        },
+        "bestRaceMs": {
+          "type": "integer",
+          "description": "Fastest total race completion time in milliseconds."
+        },
+        "bestLapMs": {
+          "type": "integer",
+          "description": "Fastest single lap time in milliseconds."
+        },
+        "laps": {
+          "type": "integer",
+          "description": "Number of laps completed in the race."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when entry was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when entry was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "trackId",
+        "displayName",
+        "carId",
+        "carName",
+        "bestRaceMs",
+        "bestLapMs",
+        "laps",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -157,6 +218,10 @@
     "/users/{userId}/career/{stageId}": {
       "schema": { "$ref": "#/entities/CareerStageProgress" },
       "description": "Per-user career stage progression keyed by stage ID."
+    },
+    "/globalLeaderboards/{trackId}/entries/{userId}": {
+      "schema": { "$ref": "#/entities/GlobalLeaderboardEntry" },
+      "description": "Global real-player leaderboard entries per track ordered by bestRaceMs ascending."
     }
   }
 }

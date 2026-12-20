@@ -36,6 +36,9 @@ class ApexRenderer(
     private val realCarModels = mutableMapOf<String, RealCarModel?>()
     private lateinit var aeroDetailsMesh: GpuMesh
     private lateinit var caliperMesh: GpuMesh
+    private lateinit var unitTireMesh: GpuMesh
+    private lateinit var unitCaliperMesh: GpuMesh
+    private lateinit var fallbackHeadlightsMesh: GpuMesh
     private lateinit var underglowMesh: GpuMesh
     private lateinit var spoilerMeshes: Map<String, GpuMesh>
     private lateinit var liveryMeshes: Map<String, GpuMesh>
@@ -44,6 +47,7 @@ class ApexRenderer(
     private lateinit var exhaustMeshes: Map<String, GpuMesh>
     private lateinit var roofMeshes: Map<String, GpuMesh>
     private lateinit var wheelStyleRimMeshes: Map<String, GpuMesh>
+    private lateinit var defaultUnitRimMesh: GpuMesh
 
     private lateinit var spectatorMesh: SpectatorMeshBundle
     private lateinit var balloonMesh: GpuMesh
@@ -53,6 +57,8 @@ class ApexRenderer(
     private lateinit var unitQuadMesh: GpuMesh
     private lateinit var particleBoxMesh: GpuMesh
     private lateinit var lightOrbMesh: GpuMesh
+    private val frameRacersBuffer = ArrayList<RacerState>(6)
+    private val flameOffsets = floatArrayOf(-0.36f, 0.36f)
 
     private var asphaltTex = 0
     private var terrainTex = 0
@@ -94,6 +100,9 @@ class ApexRenderer(
         carMeshes[engine.playerCar.style] = CarMeshFactory.buildCar(engine.playerCar.style)
         aeroDetailsMesh = CarMeshExtras.buildAeroDetails()
         caliperMesh = CarMeshExtras.buildBrakeCaliper()
+        unitTireMesh = CarMeshExtras.buildUnitTire()
+        unitCaliperMesh = CarMeshExtras.buildUnitCaliper()
+        fallbackHeadlightsMesh = CarMeshExtras.buildFallbackHeadlights()
         underglowMesh = CarMeshExtras.buildUnderglowQuad()
         spoilerMeshes = CarMeshExtras.buildSpoilerMap()
         liveryMeshes = CarMeshExtras.buildLiveryMap()
@@ -102,6 +111,7 @@ class ApexRenderer(
         exhaustMeshes = CarMeshExtras.buildExhaustMap()
         roofMeshes = CarMeshExtras.buildRoofMap()
         wheelStyleRimMeshes = CarMeshExtras.buildWheelStyleRimMap()
+        defaultUnitRimMesh = wheelStyleRimMeshes.getValue("spoke")
 
         spectatorMesh = CarMeshFactory.buildSpectatorMesh()
         balloonMesh = CarMeshFactory.buildBalloonMesh()
@@ -143,28 +153,33 @@ class ApexRenderer(
 
         val frameWorld: TrackWorld
         val frameCity: CityFreeRoamWorld?
-        val frameRacers: List<RacerState>
         val hudSnap: com.example.data.HudSnapshot?
         synchronized(engine) {
             engine.step(dt)
             frameWorld = engine.world
             frameCity = if (engine.phase == RacePhase.FREE_ROAM) engine.cityWorld else null
-            frameRacers = engine.racers.map { it.copy(worldPos = it.worldPos, forward = it.forward, right = it.right, up = it.up) }
+            frameRacersBuffer.clear()
+            for (i in 0 until engine.racers.size) {
+                val r = engine.racers[i]
+                frameRacersBuffer.add(r.copy(worldPos = r.worldPos, forward = r.forward, right = r.right, up = r.up))
+            }
             hudAccumSecCheck += dt
             if (hudAccumSecCheck >= 0.05f) { hudAccumSecCheck = 0f; hudSnap = engine.lastHudSnapshot } else hudSnap = null
         }
 
-        if (frameCity != null) renderCityFreeRoam(dt, frameCity, frameRacers)
-        else renderTrackScene(dt, frameWorld, frameRacers)
+        if (frameCity != null) renderCityFreeRoam(dt, frameCity, frameRacersBuffer)
+        else renderTrackScene(dt, frameWorld, frameRacersBuffer)
 
         if (hudSnap != null) onHudUpdate(hudSnap)
     }
 
     private fun renderCityFreeRoam(dt: Float, city: CityFreeRoamWorld, racers: List<RacerState>) {
+        val gfx = engine.graphicsQuality
+        val farPlane = (560f * gfx.fogScale).coerceIn(320f, 980f)
         GLES20.glClearColor(0.58f, 0.80f, 0.96f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         updateCamera(dt, racers)
-        Matrix.perspectiveM(projMatrix, 0, currentFov, aspectRatio, 0.4f, 980f)
+        Matrix.perspectiveM(projMatrix, 0, currentFov, aspectRatio, 0.4f, farPlane)
         Matrix.setLookAtM(viewMatrix, 0, camX, camY, camZ, lookX, lookY, lookZ, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
@@ -186,14 +201,14 @@ class ApexRenderer(
         GLES20.glUniform3f(litShader.uAmbientSky, 0.56f, 0.72f, 0.92f)
         GLES20.glUniform3f(litShader.uAmbientGround, 0.30f, 0.34f, 0.28f)
         GLES20.glUniform3f(litShader.uFogColor, 0.62f, 0.82f, 0.97f)
-        GLES20.glUniform1f(litShader.uFogStart, 180f)
-        GLES20.glUniform1f(litShader.uFogEnd, 520f)
+        GLES20.glUniform1f(litShader.uFogStart, 180f * gfx.fogScale)
+        GLES20.glUniform1f(litShader.uFogEnd, 520f * gfx.fogScale)
         GLES20.glUniform3f(litShader.uEmissive, 0f, 0f, 0f)
         Matrix.setIdentityM(modelMatrix, 0)
         setModelUniforms(modelMatrix)
         GLES20.glUniform4f(litShader.uColorTint, 1f, 1f, 1f, 1f)
         GLES20.glUniform1f(litShader.uUseTexture, 0f)
-        GLES20.glUniform1f(litShader.uSpecularStrength, 0.12f)
+        GLES20.glUniform1f(litShader.uSpecularStrength, if (gfx.enableSpecular) 0.12f else 0f)
         GLES20.glUniform1f(litShader.uShininess, 10f)
         city.groundMesh.drawLit(litShader)
 
@@ -214,7 +229,8 @@ class ApexRenderer(
         city.emissiveMesh.drawUnlit(unlitShader)
 
         // Glowing city beacons
-        for (b in city.beacons) {
+        for (i in 0 until city.beacons.size) {
+            val b = city.beacons[i]
             if (b.collected) continue
             val pulse = 0.85f + sin(engine.elapsedTimeSec * 4.5f + b.id) * 0.2f
             Matrix.setIdentityM(modelMatrix, 0)
@@ -226,20 +242,22 @@ class ApexRenderer(
             lightOrbMesh.drawUnlit(unlitShader)
         }
 
-        drawSkidMarks()
-        for (r in racers) drawCarShadow(r)
-        for (r in racers) drawCar(r)
+        if (gfx.maxSkidMarks > 0) drawSkidMarks()
+        if (gfx.showShadows) for (i in 0 until racers.size) drawCarShadow(racers[i])
+        for (i in 0 until racers.size) drawCar(racers[i])
         drawParticles()
-        racers.firstOrNull { it.isPlayer }?.let { drawSpeedStreaks3D(it) }
+        if (gfx.speedStreakCount > 0) racers.firstOrNull { it.isPlayer }?.let { drawSpeedStreaks3D(it) }
     }
 
     private fun renderTrackScene(dt: Float, world: TrackWorld, racers: List<RacerState>) {
         val spec = world.spec
+        val gfx = engine.graphicsQuality
+        val farPlane = (760f * gfx.fogScale).coerceIn(380f, 1250f)
         GLES20.glClearColor(spec.fogColor[0], spec.fogColor[1], spec.fogColor[2], 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         updateCamera(dt, racers)
 
-        Matrix.perspectiveM(projMatrix, 0, currentFov, aspectRatio, 0.4f, 1250f)
+        Matrix.perspectiveM(projMatrix, 0, currentFov, aspectRatio, 0.4f, farPlane)
         Matrix.setLookAtM(viewMatrix, 0, camX, camY, camZ, lookX, lookY, lookZ, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
@@ -261,8 +279,8 @@ class ApexRenderer(
         GLES20.glUniform3fv(litShader.uAmbientSky, 1, spec.ambientSky, 0)
         GLES20.glUniform3fv(litShader.uAmbientGround, 1, spec.ambientGround, 0)
         GLES20.glUniform3fv(litShader.uFogColor, 1, spec.fogColor, 0)
-        GLES20.glUniform1f(litShader.uFogStart, spec.fogStart)
-        GLES20.glUniform1f(litShader.uFogEnd, spec.fogEnd)
+        GLES20.glUniform1f(litShader.uFogStart, spec.fogStart * gfx.fogScale)
+        GLES20.glUniform1f(litShader.uFogEnd, spec.fogEnd * gfx.fogScale)
         GLES20.glUniform3f(litShader.uEmissive, 0f, 0f, 0f)
         Matrix.setIdentityM(modelMatrix, 0)
         setModelUniforms(modelMatrix)
@@ -273,12 +291,12 @@ class ApexRenderer(
         GLES20.glUniform1i(litShader.uTex, 0)
         GLES20.glUniform1f(litShader.uUseTexture, 1f)
         GLES20.glUniform4f(litShader.uColorTint, 1f, 1f, 1f, 1f)
-        GLES20.glUniform1f(litShader.uSpecularStrength, 0.08f)
+        GLES20.glUniform1f(litShader.uSpecularStrength, if (gfx.enableSpecular) 0.08f else 0f)
         GLES20.glUniform1f(litShader.uShininess, 8f)
         world.terrainMesh.drawLit(litShader)
 
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, asphaltTex)
-        GLES20.glUniform1f(litShader.uSpecularStrength, 0.24f)
+        GLES20.glUniform1f(litShader.uSpecularStrength, if (gfx.enableSpecular) 0.24f else 0f)
         GLES20.glUniform1f(litShader.uShininess, 26f)
         world.roadMesh.drawLit(litShader)
 
@@ -286,15 +304,15 @@ class ApexRenderer(
         world.startLineMesh.drawLit(litShader)
 
         GLES20.glUniform1f(litShader.uUseTexture, 0f)
-        GLES20.glUniform1f(litShader.uSpecularStrength, 0.14f)
+        GLES20.glUniform1f(litShader.uSpecularStrength, if (gfx.enableSpecular) 0.14f else 0f)
         GLES20.glUniform1f(litShader.uShininess, 14f)
         world.curbsMesh.drawLit(litShader)
         world.railsMesh.drawLit(litShader)
         world.propsMesh.drawLit(litShader)
 
-        // Cheering 3D spectator NPCs & floating sky balloons
-        drawSpectators(world, racers.firstOrNull { it.isPlayer })
-        drawBalloons(world)
+        // Cheering 3D spectator NPCs & floating sky balloons (gated by graphics tier + distance culled)
+        if (gfx.showSpectators) drawSpectators(world, racers.firstOrNull { it.isPlayer }, gfx.cullDistanceSq)
+        if (gfx.showBalloons) drawBalloons(world, gfx.cullDistanceSq)
 
         unlitShader.use()
         Matrix.setIdentityM(modelMatrix, 0)
@@ -305,10 +323,14 @@ class ApexRenderer(
         world.emissivePropsMesh.drawUnlit(unlitShader)
         drawTrafficLights(world)
 
-        drawSkidMarks()
-        for (r in racers) {
-            if ((engine.phase == RacePhase.MENU_ORBIT || engine.phase == RacePhase.GARAGE_ORBIT) && !r.isPlayer) continue
-            drawCarShadow(r)
+        val orbitSingle = engine.phase == RacePhase.MENU_ORBIT || engine.phase == RacePhase.GARAGE_ORBIT
+        if (gfx.maxSkidMarks > 0 && !orbitSingle) drawSkidMarks()
+        if (gfx.showShadows) {
+            for (i in 0 until racers.size) {
+                val r = racers[i]
+                if (orbitSingle && !r.isPlayer) continue
+                drawCarShadow(r)
+            }
         }
 
         litShader.use()
@@ -316,20 +338,25 @@ class ApexRenderer(
         GLES20.glUniform4f(litShader.uColorTint, 1f, 1f, 1f, 1f)
         GLES20.glUniform3f(litShader.uEmissive, 0f, 0f, 0f)
 
-        for (r in racers) {
-            if ((engine.phase == RacePhase.MENU_ORBIT || engine.phase == RacePhase.GARAGE_ORBIT) && !r.isPlayer) continue
+        for (i in 0 until racers.size) {
+            val r = racers[i]
+            if (orbitSingle && !r.isPlayer) continue
             drawCar(r)
         }
 
-        drawAmbientWeather(spec.theme)
+        if (gfx.weatherCount > 0) drawAmbientWeather(spec.theme, gfx.weatherCount)
         drawParticles()
-        racers.firstOrNull { it.isPlayer }?.let { drawSpeedStreaks3D(it) }
+        if (gfx.speedStreakCount > 0) racers.firstOrNull { it.isPlayer }?.let { drawSpeedStreaks3D(it, gfx.speedStreakCount) }
     }
 
-    private fun drawSpectators(world: TrackWorld, player: RacerState?) {
+    private fun drawSpectators(world: TrackWorld, player: RacerState?, cullDistSq: Float) {
         val t = engine.elapsedTimeSec
         val excite = if (engine.phase == RacePhase.FINISHED) 1.5f else 1.0f
-        for (sp in world.spectators) {
+        for (i in 0 until world.spectators.size) {
+            val sp = world.spectators[i]
+            val cdx = sp.pos.x - camX
+            val cdz = sp.pos.z - camZ
+            if (cdx * cdx + cdz * cdz > cullDistSq) continue
             val distSq = if (player != null) {
                 val dx = sp.pos.x - player.worldPos.x; val dz = sp.pos.z - player.worldPos.z
                 dx * dx + dz * dz
@@ -353,12 +380,17 @@ class ApexRenderer(
         }
     }
 
-    private fun drawBalloons(world: TrackWorld) {
+    private fun drawBalloons(world: TrackWorld, cullDistSq: Float) {
         val t = engine.elapsedTimeSec
-        for (bl in world.balloons) {
+        val maxB = cullDistSq * 2.4f
+        for (i in 0 until world.balloons.size) {
+            val bl = world.balloons[i]
             val ang = t * bl.speed + bl.phase
             val bx = bl.center.x + cos(ang) * bl.radius
             val bz = bl.center.z + sin(ang) * bl.radius
+            val cdx = bx - camX
+            val cdz = bz - camZ
+            if (cdx * cdx + cdz * cdz > maxB) continue
             val by = bl.center.y + sin(t * 0.7f + bl.phase) * 3.5f
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, bx, by, bz)
@@ -369,11 +401,15 @@ class ApexRenderer(
     }
 
     private fun drawSkidMarks() {
+        val cullSq = engine.graphicsQuality.cullDistanceSq * 0.55f
         unlitShader.use()
         GLES20.glUniform1f(unlitShader.uUseTexture, 0f)
         GLES20.glDepthMask(false)
-        for (s in engine.skidMarks) {
+        for (i in 0 until engine.skidMarks.size) {
+            val s = engine.skidMarks[i]
             if (!s.active) continue
+            val cdx = s.x - camX; val cdz = s.z - camZ
+            if (cdx * cdx + cdz * cdz > cullSq) continue
             val alpha = (s.life / s.maxLife).coerceIn(0f, 1f) * 0.56f
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, s.x, s.y, s.z)
@@ -392,10 +428,11 @@ class ApexRenderer(
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, shadowTex)
         GLES20.glUniform1i(unlitShader.uTex, 0)
         GLES20.glUniform1f(unlitShader.uUseTexture, 1f)
-        GLES20.glUniform4f(unlitShader.uColor, 1f, 1f, 1f, 0.88f)
+        GLES20.glUniform4f(unlitShader.uColor, 1f, 1f, 1f, 0.85f)
         GLES20.glDepthMask(false)
         Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, r.worldPos.x, r.worldPos.y + 0.06f, r.worldPos.z)
+        // Flush directly under tires on road plane so shadow NEVER cuts through tire bottoms
+        Matrix.translateM(modelMatrix, 0, r.worldPos.x, r.worldPos.y + 0.014f, r.worldPos.z)
         Matrix.rotateM(modelMatrix, 0, Math.toDegrees(r.yawRad.toDouble()).toFloat(), 0f, 1f, 0f)
         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
         GLES20.glUniformMatrix4fv(unlitShader.uMvp, 1, false, mvpMatrix, 0)
@@ -422,6 +459,8 @@ class ApexRenderer(
     }
 
     private fun drawCar(r: RacerState) {
+        val gfx = engine.graphicsQuality
+        val specMult = if (gfx.enableSpecular) 1.0f else 0.0f
         val modelFile = AssetCarModelLoader.modelFileForCar(r.carId, r.carStyle)
         val realModel = realCarModels.getOrPut(modelFile) { AssetCarModelLoader.load(assets, modelFile) }
         val custom = if (r.isPlayer) engine.playerCustomization else com.example.data.CarCustomization()
@@ -432,31 +471,45 @@ class ApexRenderer(
         val stance = GameCatalog.stanceById(custom.stanceId)
         val headlight = GameCatalog.headlightById(custom.headlightId)
         val flame = GameCatalog.nitroFlameById(custom.nitroFlameId)
+        val caliper = GameCatalog.caliperById(custom.caliperId)
+        val camberDeg = if (r.isPlayer) GameCatalog.camberById(custom.camberId).value else 0f
+        val camberRad = Math.toRadians(camberDeg.toDouble()).toFloat()
 
         val yawDeg = Math.toDegrees(r.yawRad.toDouble()).toFloat()
         val rollDeg = Math.toDegrees(r.bodyRoll.toDouble()).toFloat()
         val pitchDeg = Math.toDegrees(r.bodyPitch.toDouble()).toFloat()
+        val steerDeg = Math.toDegrees(r.steerVisual.toDouble()).toFloat()
+        val spinDeg = Math.toDegrees(r.wheelSpin.toDouble()).toFloat()
 
-        // Underglow pad under player car
-        if (r.isPlayer && underglow.id != "none") {
+        // Underglow pad flush on road directly beneath chassis (never slicing tires)
+        if (r.isPlayer && gfx.showUnderglow && underglow.id != "none") {
             unlitShader.use()
             GLES20.glUniform1f(unlitShader.uUseTexture, 0f)
             GLES20.glDepthMask(false)
             Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, r.worldPos.x, r.worldPos.y + 0.08f, r.worldPos.z)
+            Matrix.translateM(modelMatrix, 0, r.worldPos.x, r.worldPos.y + 0.024f, r.worldPos.z)
             Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
             Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
             GLES20.glUniformMatrix4fv(unlitShader.uMvp, 1, false, mvpMatrix, 0)
-            GLES20.glUniform4f(unlitShader.uColor, underglow.r, underglow.g, underglow.b, 0.55f)
+            GLES20.glUniform4f(unlitShader.uColor, underglow.r, underglow.g, underglow.b, 0.50f)
             underglowMesh.drawUnlit(unlitShader)
             GLES20.glDepthMask(true)
         }
 
+        // Apply stance drop ONLY to the car body/chassis (clamped so skirts never clip into road)
+        val safeBodyDrop = if (realModel != null) {
+            stance.value.coerceIn(realModel.wheels.maxBodyDrop, 0.08f)
+        } else {
+            stance.value.coerceIn(-0.08f, 0.08f)
+        }
+
         Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, r.worldPos.x, r.worldPos.y + stance.value, r.worldPos.z)
+        Matrix.translateM(modelMatrix, 0, r.worldPos.x, r.worldPos.y + safeBodyDrop, r.worldPos.z)
         Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
         Matrix.rotateM(modelMatrix, 0, rollDeg, 0f, 0f, 1f)
         Matrix.rotateM(modelMatrix, 0, pitchDeg, 1f, 0f, 0f)
+
+        val customRimMesh = if (r.isPlayer) wheelStyleRimMeshes[custom.wheelStyleId] ?: defaultUnitRimMesh else defaultUnitRimMesh
 
         val flameZ: Float
         if (realModel != null) {
@@ -465,72 +518,74 @@ class ApexRenderer(
             GLES20.glUniform1f(litShader.uUseTexture, 0f)
             val ts = finish.tintScale
             GLES20.glUniform4f(litShader.uColorTint, (r.paintR * ts).coerceAtMost(1f), (r.paintG * ts).coerceAtMost(1f), (r.paintB * ts).coerceAtMost(1f), 1f)
-            GLES20.glUniform1f(litShader.uSpecularStrength, finish.specStrength.coerceAtLeast(0.55f))
-            GLES20.glUniform1f(litShader.uShininess, finish.shininess.coerceAtLeast(36f))
+            GLES20.glUniform1f(litShader.uSpecularStrength, finish.specStrength.coerceAtLeast(0.68f) * specMult)
+            GLES20.glUniform1f(litShader.uShininess, finish.shininess.coerceAtLeast(44f))
             GLES20.glUniform3f(litShader.uEmissive, 0f, 0f, 0f)
             realModel.bodyPaintMesh.drawLit(litShader)
 
-            // Natural baked trim (tires, grilles, carbon, mirrors, chrome, badges)
+            // Crisp dark trim (grilles, carbon, mirrors, diffuser, interior pillars)
             GLES20.glUniform4f(litShader.uColorTint, 1f, 1f, 1f, 1f)
-            GLES20.glUniform1f(litShader.uSpecularStrength, 0.42f)
-            GLES20.glUniform1f(litShader.uShininess, 26f)
+            GLES20.glUniform1f(litShader.uSpecularStrength, 0.38f * specMult)
+            GLES20.glUniform1f(litShader.uShininess, 24f)
             realModel.bodyTrimMesh.drawLit(litShader)
 
-            // Wheel rims tinted by player rim color
-            if (realModel.wheelRimMesh.vertexCount > 0) {
-                GLES20.glUniform4f(litShader.uColorTint, rim.r, rim.g, rim.b, 1f)
-                GLES20.glUniform1f(litShader.uSpecularStrength, 0.80f)
-                GLES20.glUniform1f(litShader.uShininess, 56f)
-                realModel.wheelRimMesh.drawLit(litShader)
-            }
-
-            // Tinted glossy windows
+            // Glossy tinted windows
             if (realModel.glassMesh.vertexCount > 0) {
                 GLES20.glUniform4f(litShader.uColorTint, tint.r, tint.g, tint.b, 1f)
-                GLES20.glUniform1f(litShader.uSpecularStrength, 0.95f)
-                GLES20.glUniform1f(litShader.uShininess, 72f)
+                GLES20.glUniform1f(litShader.uSpecularStrength, 0.96f * specMult)
+                GLES20.glUniform1f(litShader.uShininess, 76f)
                 realModel.glassMesh.drawLit(litShader)
             }
 
-            // Unlit headlights & glowing brake/tail lights
+            // 4 brand-new perfectly round, closed-sidewall, spinning & steerable 3D wheels planted strictly on y=0!
+            val w = realModel.wheels
+            val hubY = w.radius * cos(camberRad) + w.width * 0.45f * abs(sin(camberRad))
+            drawMountedWheel(r, yawDeg, -w.frontX, hubY, w.frontZ, w.radius, w.width, true, 1f, steerDeg, camberDeg, spinDeg, customRimMesh, rim, caliper, specMult)
+            drawMountedWheel(r, yawDeg, w.frontX, hubY, w.frontZ, w.radius, w.width, true, -1f, steerDeg, camberDeg, spinDeg, customRimMesh, rim, caliper, specMult)
+            drawMountedWheel(r, yawDeg, -w.rearX, hubY, w.rearZ, w.radius, w.width, false, 1f, 0f, camberDeg, spinDeg, customRimMesh, rim, caliper, specMult)
+            drawMountedWheel(r, yawDeg, w.rearX, hubY, w.rearZ, w.radius, w.width, false, -1f, 0f, camberDeg, spinDeg, customRimMesh, rim, caliper, specMult)
+
+            // Unlit LED headlights (with fallback bar if model asset had empty s4) & glowing brake/tail lights
             unlitShader.use()
             GLES20.glUniform1f(unlitShader.uUseTexture, 0f)
             Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
             GLES20.glUniformMatrix4fv(unlitShader.uMvp, 1, false, mvpMatrix, 0)
+            GLES20.glUniform4f(unlitShader.uColor, headlight.r, headlight.g, headlight.b, 1f)
             if (realModel.headlightsMesh.vertexCount > 0) {
-                GLES20.glUniform4f(unlitShader.uColor, headlight.r, headlight.g, headlight.b, 1f)
                 realModel.headlightsMesh.drawUnlit(unlitShader)
+            } else {
+                fallbackHeadlightsMesh.drawUnlit(unlitShader)
             }
             if (realModel.brakeLightsMesh.vertexCount > 0) {
-                val brakeBright = if (r.braking || r.drifting) 1.0f else 0.52f
-                GLES20.glUniform4f(unlitShader.uColor, brakeBright, 0.10f * brakeBright, 0.14f * brakeBright, 1f)
+                val brakeBright = if (r.braking || r.drifting) 1.0f else 0.56f
+                GLES20.glUniform4f(unlitShader.uColor, brakeBright, 0.08f * brakeBright, 0.12f * brakeBright, 1f)
                 realModel.brakeLightsMesh.drawUnlit(unlitShader)
             }
             flameZ = realModel.rearZ + 0.08f
         } else {
-            // Fallback procedural car if asset failed to load
+            // Fallback procedural car with upgraded 20-segment closed-sidewall wheels
             val bundle = carMeshes.getOrPut(r.carStyle) { CarMeshFactory.buildCar(r.carStyle) }
-            val caliper = GameCatalog.caliperById(custom.caliperId)
-            val camberDeg = GameCatalog.camberById(custom.camberId).value
+            val wRadius = if (r.carStyle == CarBodyStyle.TRUCK_BAJA) 0.50f else 0.37f
+            val wWidth = if (r.carStyle == CarBodyStyle.TRUCK_BAJA) 0.42f else 0.30f
 
             litShader.use()
             setModelUniforms(modelMatrix)
             GLES20.glUniform1f(litShader.uUseTexture, 0f)
             val ts = finish.tintScale
             GLES20.glUniform4f(litShader.uColorTint, (r.paintR * ts).coerceAtMost(1f), (r.paintG * ts).coerceAtMost(1f), (r.paintB * ts).coerceAtMost(1f), 1f)
-            GLES20.glUniform1f(litShader.uSpecularStrength, finish.specStrength)
+            GLES20.glUniform1f(litShader.uSpecularStrength, finish.specStrength * specMult)
             GLES20.glUniform1f(litShader.uShininess, finish.shininess)
             GLES20.glUniform3f(litShader.uEmissive, 0f, 0f, 0f)
             bundle.bodyPaintMesh.drawLit(litShader)
 
             GLES20.glUniform4f(litShader.uColorTint, 1f, 1f, 1f, 1f)
-            GLES20.glUniform1f(litShader.uSpecularStrength, 0.45f)
-            GLES20.glUniform1f(litShader.uShininess, 28f)
+            GLES20.glUniform1f(litShader.uSpecularStrength, 0.42f * specMult)
+            GLES20.glUniform1f(litShader.uShininess, 26f)
             bundle.bodyTrimMesh.drawLit(litShader)
             aeroDetailsMesh.drawLit(litShader)
 
             GLES20.glUniform4f(litShader.uColorTint, tint.r, tint.g, tint.b, 1f)
-            GLES20.glUniform1f(litShader.uSpecularStrength, 0.90f)
+            GLES20.glUniform1f(litShader.uSpecularStrength, 0.90f * specMult)
             GLES20.glUniform1f(litShader.uShininess, 64f)
             bundle.glassMesh.drawLit(litShader)
 
@@ -544,26 +599,11 @@ class ApexRenderer(
                 roofMeshes[custom.roofId]?.drawLit(litShader)
             }
 
-            val steerDeg = Math.toDegrees(r.steerVisual.toDouble()).toFloat()
-            val spinDeg = Math.toDegrees(r.wheelSpin.toDouble()).toFloat()
-            val customRimMesh = if (r.isPlayer) wheelStyleRimMeshes[custom.wheelStyleId] ?: bundle.wheelRimMesh else bundle.wheelRimMesh
-            bundle.wheelOffsets.forEachIndexed { idx, offset ->
+            val hubY = wRadius * cos(camberRad) + wWidth * 0.45f * abs(sin(camberRad))
+            for (idx in 0 until bundle.wheelOffsets.size) {
+                val offset = bundle.wheelOffsets[idx]
                 val sideSign = if (idx % 2 == 0) 1f else -1f
-                Matrix.setIdentityM(wheelMatrix, 0)
-                Matrix.translateM(wheelMatrix, 0, r.worldPos.x, r.worldPos.y, r.worldPos.z)
-                Matrix.rotateM(wheelMatrix, 0, yawDeg, 0f, 1f, 0f)
-                Matrix.translateM(wheelMatrix, 0, offset.x, offset.y, offset.z)
-                if (idx < 2) Matrix.rotateM(wheelMatrix, 0, -steerDeg, 0f, 1f, 0f)
-                Matrix.rotateM(wheelMatrix, 0, sideSign * camberDeg, 0f, 0f, 1f)
-                setModelUniforms(wheelMatrix)
-                GLES20.glUniform4f(litShader.uColorTint, caliper.r, caliper.g, caliper.b, 1f)
-                caliperMesh.drawLit(litShader)
-                Matrix.rotateM(wheelMatrix, 0, -spinDeg, 1f, 0f, 0f)
-                setModelUniforms(wheelMatrix)
-                GLES20.glUniform4f(litShader.uColorTint, 1f, 1f, 1f, 1f)
-                bundle.wheelMesh.drawLit(litShader)
-                GLES20.glUniform4f(litShader.uColorTint, rim.r, rim.g, rim.b, 1f)
-                customRimMesh.drawLit(litShader)
+                drawMountedWheel(r, yawDeg, offset.x, hubY, offset.z, wRadius, wWidth, idx < 2, sideSign, steerDeg, camberDeg, spinDeg, customRimMesh, rim, caliper, specMult)
             }
 
             unlitShader.use()
@@ -573,17 +613,18 @@ class ApexRenderer(
             GLES20.glUniform4f(unlitShader.uColor, headlight.r, headlight.g, headlight.b, 1f)
             bundle.headlightsMesh.drawUnlit(unlitShader)
 
-            val brakeBright = if (r.braking || r.drifting) 1.0f else 0.48f
-            GLES20.glUniform4f(unlitShader.uColor, brakeBright, 0.12f * brakeBright, 0.16f * brakeBright, 1f)
+            val brakeBright = if (r.braking || r.drifting) 1.0f else 0.52f
+            GLES20.glUniform4f(unlitShader.uColor, brakeBright, 0.10f * brakeBright, 0.14f * brakeBright, 1f)
             bundle.brakeLightsMesh.drawUnlit(unlitShader)
             flameZ = 2.25f
         }
 
         if (r.nitroActive || r.boostTimer > 0f) {
             val pulse = 0.85f + sin(engine.elapsedTimeSec * 45f) * 0.25f
-            for (sx in listOf(-0.36f, 0.36f)) {
+            for (i in 0 until flameOffsets.size) {
+                val sx = flameOffsets[i]
                 Matrix.setIdentityM(wheelMatrix, 0)
-                Matrix.translateM(wheelMatrix, 0, r.worldPos.x, r.worldPos.y, r.worldPos.z)
+                Matrix.translateM(wheelMatrix, 0, r.worldPos.x, r.worldPos.y + safeBodyDrop, r.worldPos.z)
                 Matrix.rotateM(wheelMatrix, 0, yawDeg, 0f, 1f, 0f)
                 Matrix.translateM(wheelMatrix, 0, sx, 0.34f, flameZ)
                 Matrix.scaleM(wheelMatrix, 0, 1.0f, 1.0f, pulse * 1.45f)
@@ -595,25 +636,72 @@ class ApexRenderer(
         }
     }
 
-    private fun drawAmbientWeather(theme: TrackTheme) {
-        val (r, g, b, fall) = when (theme) {
-            TrackTheme.SAKURA_DAY -> floatArrayOf(1.0f, 0.72f, 0.84f, 1.6f)
-            TrackTheme.ALPINE_SNOW -> floatArrayOf(0.96f, 0.98f, 1.0f, 2.4f)
-            TrackTheme.METRO_RAIN -> floatArrayOf(0.55f, 0.82f, 1.0f, 12.0f)
-            TrackTheme.DESERT_OASIS, TrackTheme.CANYON_SUNSET -> floatArrayOf(0.96f, 0.72f, 0.38f, 0.8f)
+    private fun drawMountedWheel(
+        r: RacerState,
+        yawDeg: Float,
+        lx: Float,
+        ly: Float,
+        lz: Float,
+        radius: Float,
+        width: Float,
+        isFront: Boolean,
+        sideSign: Float,
+        steerDeg: Float,
+        camberDeg: Float,
+        spinDeg: Float,
+        rimMesh: GpuMesh,
+        rimColor: com.example.data.ColorOption,
+        caliperColor: com.example.data.ColorOption,
+        specMult: Float
+    ) {
+        Matrix.setIdentityM(wheelMatrix, 0)
+        Matrix.translateM(wheelMatrix, 0, r.worldPos.x, r.worldPos.y, r.worldPos.z)
+        Matrix.rotateM(wheelMatrix, 0, yawDeg, 0f, 1f, 0f)
+        Matrix.translateM(wheelMatrix, 0, lx, ly, lz)
+        if (isFront) Matrix.rotateM(wheelMatrix, 0, -steerDeg, 0f, 1f, 0f)
+        Matrix.rotateM(wheelMatrix, 0, sideSign * camberDeg, 0f, 0f, 1f)
+        Matrix.scaleM(wheelMatrix, 0, width, radius, radius)
+        setModelUniforms(wheelMatrix)
+        // Stationary painted brake caliper tucked cleanly inside alloy rim
+        GLES20.glUniform4f(litShader.uColorTint, caliperColor.r, caliperColor.g, caliperColor.b, 1f)
+        GLES20.glUniform1f(litShader.uSpecularStrength, 0.45f * specMult)
+        GLES20.glUniform1f(litShader.uShininess, 28f)
+        unitCaliperMesh.drawLit(litShader)
+
+        // Rotating closed-sidewall rubber tire + sculpted 3D alloy rim
+        Matrix.rotateM(wheelMatrix, 0, -spinDeg, 1f, 0f, 0f)
+        setModelUniforms(wheelMatrix)
+        GLES20.glUniform4f(litShader.uColorTint, 1f, 1f, 1f, 1f)
+        GLES20.glUniform1f(litShader.uSpecularStrength, 0.08f * specMult)
+        GLES20.glUniform1f(litShader.uShininess, 8f)
+        unitTireMesh.drawLit(litShader)
+
+        GLES20.glUniform4f(litShader.uColorTint, rimColor.r, rimColor.g, rimColor.b, 1f)
+        GLES20.glUniform1f(litShader.uSpecularStrength, 0.88f * specMult)
+        GLES20.glUniform1f(litShader.uShininess, 64f)
+        rimMesh.drawLit(litShader)
+    }
+
+    private fun drawAmbientWeather(theme: TrackTheme, count: Int) {
+        val r: Float; val g: Float; val b: Float; val fall: Float
+        when (theme) {
+            TrackTheme.SAKURA_DAY -> { r = 1.0f; g = 0.72f; b = 0.84f; fall = 1.6f }
+            TrackTheme.ALPINE_SNOW -> { r = 0.96f; g = 0.98f; b = 1.0f; fall = 2.4f }
+            TrackTheme.METRO_RAIN -> { r = 0.55f; g = 0.82f; b = 1.0f; fall = 12.0f }
+            TrackTheme.DESERT_OASIS, TrackTheme.CANYON_SUNSET -> { r = 0.96f; g = 0.72f; b = 0.38f; fall = 0.8f }
             else -> return
         }
         unlitShader.use()
         GLES20.glUniform1f(unlitShader.uUseTexture, 0f)
         GLES20.glDepthMask(false)
         val t = engine.elapsedTimeSec
-        for (i in 0 until 24) {
+        val sy = if (theme == TrackTheme.METRO_RAIN) 0.65f else 0.16f
+        for (i in 0 until count) {
             val px = camX + (((i * 37f + t * 4f) % 46f) - 23f)
             val pz = camZ + (((i * 23f + t * 6f) % 46f) - 23f)
             val py = camY + 12f - ((t * fall + i * 2.1f) % 18f)
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, px, py, pz)
-            val sy = if (theme == TrackTheme.METRO_RAIN) 0.65f else 0.16f
             Matrix.scaleM(modelMatrix, 0, 0.10f, sy, 0.10f)
             Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
             GLES20.glUniformMatrix4fv(unlitShader.uMvp, 1, false, mvpMatrix, 0)
@@ -624,11 +712,15 @@ class ApexRenderer(
     }
 
     private fun drawParticles() {
+        val cullSq = engine.graphicsQuality.cullDistanceSq * 0.65f
         unlitShader.use()
         GLES20.glUniform1f(unlitShader.uUseTexture, 0f)
         GLES20.glDepthMask(false)
-        for (p in engine.particles) {
+        for (i in 0 until engine.particles.size) {
+            val p = engine.particles[i]
             if (!p.active) continue
+            val cdx = p.x - camX; val cdz = p.z - camZ
+            if (cdx * cdx + cdz * cdz > cullSq) continue
             val t = (p.life / p.maxLife).coerceIn(0f, 1f)
             val s = p.size * (0.4f + (1f - t) * 1.1f)
             Matrix.setIdentityM(modelMatrix, 0)
@@ -642,7 +734,8 @@ class ApexRenderer(
         GLES20.glDepthMask(true)
     }
 
-    private fun drawSpeedStreaks3D(player: RacerState) {
+    private fun drawSpeedStreaks3D(player: RacerState, streakCount: Int = engine.graphicsQuality.speedStreakCount) {
+        if (streakCount <= 0) return
         if (engine.phase != RacePhase.RACING && engine.phase != RacePhase.FREE_ROAM) return
         val kmh = abs(player.speed) * 3.85f
         val isNitro = player.nitroActive || player.boostTimer > 0f
@@ -654,7 +747,6 @@ class ApexRenderer(
         GLES20.glDepthMask(false)
         val t = engine.elapsedTimeSec
         val yawDeg = Math.toDegrees(player.yawRad.toDouble()).toFloat()
-        val streakCount = 24
         for (i in 0 until streakCount) {
             val seed = (i * 0.6180339f) % 1f
             val angle = seed * 2f * PI.toFloat()

@@ -41,12 +41,12 @@ service cloud.firestore {
     function isValidCustomization(custom) {
       return custom is map
         && custom.size() >= 9
-        && custom.size() <= 17
+        && custom.size() <= 18
         && custom.keys().hasOnly([
           'finishId', 'rimId', 'spoilerId', 'underglowId', 'liveryId',
           'tintId', 'stanceId', 'headlightId', 'nitroFlameId',
           'wheelStyleId', 'caliperId', 'smokeId', 'bodyKitId',
-          'hoodId', 'exhaustId', 'camberId', 'roofId'
+          'hoodId', 'exhaustId', 'camberId', 'roofId', 'interiorStyleId'
         ]);
     }
 
@@ -141,6 +141,29 @@ service cloud.firestore {
 
     function isValidRoomCode(code) {
       return code is string && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isValidLeaderboardEntry(data, trackId, userId) {
+      return data.keys().hasAll([
+          'userId', 'trackId', 'displayName', 'carId', 'carName',
+          'bestRaceMs', 'bestLapMs', 'laps', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'trackId', 'displayName', 'carId', 'carName',
+          'bestRaceMs', 'bestLapMs', 'laps', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.trackId == trackId
+        && isValidId(data.trackId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 32
+        && isValidId(data.carId) && data.carId.size() <= 40
+        && data.carName is string && data.carName.size() >= 1 && data.carName.size() <= 40
+        && data.bestRaceMs is int && data.bestRaceMs >= 1000 && data.bestRaceMs <= 36000000
+        && data.bestLapMs is int && data.bestLapMs >= 500 && data.bestLapMs <= 36000000
+        && data.laps is int && data.laps >= 1 && data.laps <= 10
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
     }
 
     match /users/{userId} {
@@ -262,6 +285,23 @@ service cloud.firestore {
           || (request.auth.uid in resource.data.memberUids)
         );
       allow delete: if isSignedIn() && resource.data.hostUid == request.auth.uid;
+    }
+
+    // Global real-player leaderboard per track (ordered by fastest bestRaceMs)
+    match /globalLeaderboards/{trackId}/entries/{userId} {
+      allow get, list: if isSignedIn();
+      allow create: if isOwner(userId)
+        && isValidLeaderboardEntry(request.resource.data, trackId, userId);
+      allow update: if isOwner(userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'carId', 'carName', 'bestRaceMs', 'bestLapMs', 'laps', 'updatedAt'
+        ])
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.trackId == resource.data.trackId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.bestRaceMs < resource.data.bestRaceMs
+        && isValidLeaderboardEntry(request.resource.data, trackId, userId);
+      allow delete: if isOwner(userId);
     }
   }
 }

@@ -98,4 +98,15 @@
     <string name="btn_shop">LOJA</string>
     <string name="label_upgrades">MELHORIAS</string>
     <string name="label_interior_style">PAINEL ESTILOSO</string>
+    <string name="btn_global_ranking">GLOBAL</string>
+    <string name="label_global_ranking_title">RANKING GLOBAL</string>
+    <string name="label_faster_than_you">MAIS RÁPIDOS QUE VOCÊ</string>
+    <string name="label_current_lap">VOLTA</string>
+    <string name="label_race_timer">TEMPO</string>
+    <string name="label_your_best">SEU MELHOR TEMPO</string>
+    <string name="label_no_global_times">Nenhum outro piloto registrou tempo nesta pista ainda. Corra e seja o primeiro!</string>
+    <string name="label_global_sign_in_hint">Entre com sua conta Google para ver pessoas reais que terminaram mais rápido que você e publicar seu melhor tempo.</string>
+    <string name="label_you_are_first">Você está no topo entre os jogadores reais desta pista!</string>
+    <string name="label_graphics">GRÁFICOS</string>
+    <string name="cd_graphics">Alterar qualidade gráfica</string>
 </resources>

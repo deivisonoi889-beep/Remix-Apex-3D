@@ -213,37 +213,148 @@ class MeshBuilder {
 
     fun wheelTireX(radius: Float, width: Float, segments: Int, tireR: Float, tireG: Float, tireB: Float) {
         val hw = width * 0.5f
-        val step = (2.0 * PI / segments).toFloat()
-        val innerR = radius * 0.62f
-        for (i in 0 until segments) {
-            val a0 = i * step; val a1 = (i + 1) * step
+        val shoulderW = hw * 0.80f
+        val outerShoulderR = radius * 0.965f
+        val innerR = radius * 0.65f
+        val rimLipR = radius * 0.69f
+        val segs = segments.coerceAtLeast(18)
+        val step = (2.0 * PI / segs).toFloat()
+        val sideR = (tireR * 1.16f).coerceAtMost(1f)
+        val sideG = (tireG * 1.16f).coerceAtMost(1f)
+        val sideB = (tireB * 1.18f).coerceAtMost(1f)
+        val bevelR = (tireR * 0.94f).coerceAtLeast(0.04f)
+        val bevelG = (tireG * 0.94f).coerceAtLeast(0.04f)
+        val bevelB = (tireB * 0.96f).coerceAtLeast(0.05f)
+        val innerDark = 0.045f
+
+        for (i in 0 until segs) {
+            val a0 = i * step
+            val a1 = (i + 1) * step
             val c0 = cos(a0); val s0 = sin(a0)
             val c1 = cos(a1); val s1 = sin(a1)
-            val l0 = Vec3(-hw, c0 * radius, s0 * radius)
-            val l1 = Vec3(-hw, c1 * radius, s1 * radius)
-            val r1 = Vec3(hw, c1 * radius, s1 * radius)
-            val r0 = Vec3(hw, c0 * radius, s0 * radius)
-            quadFlat(l0, r0, r1, l1, tireR, tireG, tireB)
-            val li0 = Vec3(-hw, c0 * innerR, s0 * innerR)
-            val li1 = Vec3(-hw, c1 * innerR, s1 * innerR)
-            val ri0 = Vec3(hw, c0 * innerR, s0 * innerR)
-            val ri1 = Vec3(hw, c1 * innerR, s1 * innerR)
-            quadFlat(l0, l1, li1, li0, tireR * 1.15f, tireG * 1.15f, tireB * 1.15f)
-            quadFlat(r1, r0, ri0, ri1, tireR * 1.15f, tireG * 1.15f, tireB * 1.15f)
+
+            // Center flat contact tread
+            val tl0 = Vec3(-shoulderW, c0 * radius, s0 * radius)
+            val tl1 = Vec3(-shoulderW, c1 * radius, s1 * radius)
+            val tr1 = Vec3(shoulderW, c1 * radius, s1 * radius)
+            val tr0 = Vec3(shoulderW, c0 * radius, s0 * radius)
+            val treadShade = if (i % 2 == 0) 1.0f else 0.90f
+            quadFlat(tl0, tr0, tr1, tl1, tireR * treadShade, tireG * treadShade, tireB * treadShade)
+
+            // Rounded outer & inner shoulder bevels (prevents sharp polygonal edges / flat look)
+            val sl0 = Vec3(-hw, c0 * outerShoulderR, s0 * outerShoulderR)
+            val sl1 = Vec3(-hw, c1 * outerShoulderR, s1 * outerShoulderR)
+            val sr0 = Vec3(hw, c0 * outerShoulderR, s0 * outerShoulderR)
+            val sr1 = Vec3(hw, c1 * outerShoulderR, s1 * outerShoulderR)
+            quadFlat(sl0, tl0, tl1, sl1, bevelR, bevelG, bevelB)
+            quadFlat(tr0, sr0, sr1, tr1, bevelR, bevelG, bevelB)
+
+            // Closed solid outer & inner sidewalls down to rim lip
+            val li0 = Vec3(-hw, c0 * rimLipR, s0 * rimLipR)
+            val li1 = Vec3(-hw, c1 * rimLipR, s1 * rimLipR)
+            val ri0 = Vec3(hw, c0 * rimLipR, s0 * rimLipR)
+            val ri1 = Vec3(hw, c1 * rimLipR, s1 * rimLipR)
+            quadFlat(sl0, sl1, li1, li0, sideR, sideG, sideB)
+            quadFlat(sr1, sr0, ri0, ri1, sideR, sideG, sideB)
+
+            // Solid recessed inner wheel barrel wall so wheels are NEVER hollow/see-through
+            val lb0 = Vec3(-hw * 0.88f, c0 * innerR, s0 * innerR)
+            val lb1 = Vec3(-hw * 0.88f, c1 * innerR, s1 * innerR)
+            val rb0 = Vec3(hw * 0.88f, c0 * innerR, s0 * innerR)
+            val rb1 = Vec3(hw * 0.88f, c1 * innerR, s1 * innerR)
+            quadFlat(li0, li1, lb1, lb0, innerDark, innerDark, innerDark + 0.01f)
+            quadFlat(ri1, ri0, rb0, rb1, innerDark, innerDark, innerDark + 0.01f)
+            quadFlat(lb1, lb0, rb0, rb1, innerDark, innerDark, innerDark + 0.01f)
         }
     }
 
-    fun wheelRimX(radius: Float, width: Float, segments: Int) {
+    fun wheelRimX(radius: Float, width: Float, segments: Int, spokes: Int = 5) {
         val hw = width * 0.5f
-        val step = (2.0 * PI / segments).toFloat()
-        val innerR = radius * 0.62f
-        for (i in 0 until segments) {
-            val a0 = i * step; val a1 = (i + 1) * step
+        val rimOuterR = radius * 0.695f
+        val rimInnerR = radius * 0.615f
+        val hubR = radius * 0.21f
+        val faceX = hw + 0.008f
+        val dishX = hw - 0.025f
+        val barrelSegs = segments.coerceAtLeast(18)
+        val bStep = (2.0 * PI / barrelSegs).toFloat()
+
+        // Machined alloy outer lip ring on both faces
+        for (i in 0 until barrelSegs) {
+            val a0 = i * bStep; val a1 = (i + 1) * bStep
             val c0 = cos(a0); val s0 = sin(a0)
             val c1 = cos(a1); val s1 = sin(a1)
-            val shade = if (i % 2 == 0) 1.0f else 0.44f
-            triFlat(-hw - 0.01f, 0f, 0f, -hw - 0.01f, c0 * innerR, s0 * innerR, -hw - 0.01f, c1 * innerR, s1 * innerR, shade, shade, shade)
-            triFlat(hw + 0.01f, 0f, 0f, hw + 0.01f, c1 * innerR, s1 * innerR, hw + 0.01f, c0 * innerR, s0 * innerR, shade, shade, shade)
+            val lipShade = 0.94f
+            // Left (-X) outer lip
+            quadFlat(
+                Vec3(-faceX, c0 * rimOuterR, s0 * rimOuterR),
+                Vec3(-faceX, c1 * rimOuterR, s1 * rimOuterR),
+                Vec3(-faceX + 0.012f, c1 * rimInnerR, s1 * rimInnerR),
+                Vec3(-faceX + 0.012f, c0 * rimInnerR, s0 * rimInnerR),
+                lipShade, lipShade, lipShade
+            )
+            // Right (+X) outer lip
+            quadFlat(
+                Vec3(faceX, c1 * rimOuterR, s1 * rimOuterR),
+                Vec3(faceX, c0 * rimOuterR, s0 * rimOuterR),
+                Vec3(faceX - 0.012f, c0 * rimInnerR, s0 * rimInnerR),
+                Vec3(faceX - 0.012f, c1 * rimInnerR, s1 * rimInnerR),
+                lipShade, lipShade, lipShade
+            )
+        }
+
+        // Solid inner brake disc backing shadow so no background ever leaks through spokes
+        val backDiscR = rimInnerR * 0.92f
+        val backX = hw * 0.42f
+        for (i in 0 until barrelSegs) {
+            val a0 = i * bStep; val a1 = (i + 1) * bStep
+            val c0 = cos(a0); val s0 = sin(a0)
+            val c1 = cos(a1); val s1 = sin(a1)
+            val rotorShade = if (i % 2 == 0) 0.34f else 0.28f
+            triFlat(-backX, 0f, 0f, -backX, c0 * backDiscR, s0 * backDiscR, -backX, c1 * backDiscR, s1 * backDiscR, rotorShade, rotorShade, rotorShade + 0.03f)
+            triFlat(backX, 0f, 0f, backX, c1 * backDiscR, s1 * backDiscR, backX, c0 * backDiscR, s0 * backDiscR, rotorShade, rotorShade, rotorShade + 0.03f)
+        }
+
+        // Twin/sculpted 3D alloy spokes
+        val spStep = (2.0 * PI / spokes).toFloat()
+        val halfSpoke = spStep * if (spokes >= 8) 0.20f else 0.14f
+        for (i in 0 until spokes) {
+            val baseA = i * spStep
+            val angles = if (spokes <= 6) listOf(baseA - halfSpoke * 1.15f, baseA + halfSpoke * 1.15f) else listOf(baseA)
+            for (ang in angles) {
+                val aL = ang - halfSpoke * 0.72f
+                val aR = ang + halfSpoke * 0.72f
+                val cL = cos(aL); val sL = sin(aL)
+                val cR = cos(aR); val sR = sin(aR)
+                val cRL = cos(ang - halfSpoke * 0.58f); val sRL = sin(ang - halfSpoke * 0.58f)
+                val cRR = cos(ang + halfSpoke * 0.58f); val sRR = sin(ang + halfSpoke * 0.58f)
+                // Left face spoke
+                quadFlat(
+                    Vec3(-dishX, cL * hubR, sL * hubR),
+                    Vec3(-dishX, cR * hubR, sR * hubR),
+                    Vec3(-faceX + 0.008f, cRR * rimInnerR, sRR * rimInnerR),
+                    Vec3(-faceX + 0.008f, cRL * rimInnerR, sRL * rimInnerR),
+                    1.0f, 1.0f, 1.0f
+                )
+                // Right face spoke
+                quadFlat(
+                    Vec3(dishX, cR * hubR, sR * hubR),
+                    Vec3(dishX, cL * hubR, sL * hubR),
+                    Vec3(faceX - 0.008f, cRL * rimInnerR, sRL * rimInnerR),
+                    Vec3(faceX - 0.008f, cRR * rimInnerR, sRR * rimInnerR),
+                    1.0f, 1.0f, 1.0f
+                )
+            }
+        }
+
+        // Center hub cap
+        val capSegs = 10
+        val cStep = (2.0 * PI / capSegs).toFloat()
+        for (i in 0 until capSegs) {
+            val a0 = i * cStep; val a1 = (i + 1) * cStep
+            val c0 = cos(a0); val s0 = sin(a0)
+            val c1 = cos(a1); val s1 = sin(a1)
+            triFlat(-faceX + 0.014f, 0f, 0f, -dishX, c0 * hubR, s0 * hubR, -dishX, c1 * hubR, s1 * hubR, 0.85f, 0.87f, 0.92f)
+            triFlat(faceX - 0.014f, 0f, 0f, dishX, c1 * hubR, s1 * hubR, dishX, c0 * hubR, s0 * hubR, 0.85f, 0.87f, 0.92f)
         }
     }
 
@@ -466,8 +577,8 @@ object CarMeshFactory {
 
         val wRadius = if (isBaja) 0.50f else 0.37f
         val wWidth = if (isBaja) 0.42f else 0.30f
-        wheelTire.wheelTireX(wRadius, wWidth, 12, 0.10f, 0.10f, 0.12f)
-        wheelRim.wheelRimX(wRadius, wWidth, 12)
+        wheelTire.wheelTireX(wRadius, wWidth, 20, 0.095f, 0.098f, 0.112f)
+        wheelRim.wheelRimX(wRadius, wWidth, 20, 5)
 
         val wx = width * 0.48f
         val wf = -length * 0.31f

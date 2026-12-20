@@ -11,12 +11,110 @@ enum class GameScreen {
     ONLINE_LOBBY,
     RACING,
     FREE_ROAM,
-    RESULT
+    RESULT,
+    GLOBAL_LEADERBOARD
 }
 
 enum class ControlMode {
     BUTTONS,
     TILT
+}
+
+enum class GraphicsQuality(
+    val shortLabel: String,
+    val label: String,
+    val fogScale: Float,
+    val maxParticles: Int,
+    val maxSkidMarks: Int,
+    val weatherCount: Int,
+    val speedStreakCount: Int,
+    val showSpectators: Boolean,
+    val showBalloons: Boolean,
+    val showUnderglow: Boolean,
+    val showShadows: Boolean,
+    val enableSpecular: Boolean,
+    val cullDistanceSq: Float
+) {
+    MIN(
+        shortLabel = "MÍN",
+        label = "MÍNIMO",
+        fogScale = 0.58f,
+        maxParticles = 28,
+        maxSkidMarks = 0,
+        weatherCount = 0,
+        speedStreakCount = 0,
+        showSpectators = false,
+        showBalloons = false,
+        showUnderglow = false,
+        showShadows = false,
+        enableSpecular = false,
+        cullDistanceSq = 65f * 65f
+    ),
+    LOW(
+        shortLabel = "BAIXO",
+        label = "BAIXO",
+        fogScale = 0.72f,
+        maxParticles = 60,
+        maxSkidMarks = 28,
+        weatherCount = 0,
+        speedStreakCount = 0,
+        showSpectators = false,
+        showBalloons = true,
+        showUnderglow = false,
+        showShadows = true,
+        enableSpecular = false,
+        cullDistanceSq = 95f * 95f
+    ),
+    MEDIUM(
+        shortLabel = "MÉDIO",
+        label = "MÉDIO",
+        fogScale = 0.88f,
+        maxParticles = 100,
+        maxSkidMarks = 60,
+        weatherCount = 12,
+        speedStreakCount = 12,
+        showSpectators = true,
+        showBalloons = true,
+        showUnderglow = true,
+        showShadows = true,
+        enableSpecular = true,
+        cullDistanceSq = 125f * 125f
+    ),
+    HIGH(
+        shortLabel = "ALTO",
+        label = "ALTO",
+        fogScale = 1.0f,
+        maxParticles = 140,
+        maxSkidMarks = 85,
+        weatherCount = 20,
+        speedStreakCount = 20,
+        showSpectators = true,
+        showBalloons = true,
+        showUnderglow = true,
+        showShadows = true,
+        enableSpecular = true,
+        cullDistanceSq = 175f * 175f
+    ),
+    MAX(
+        shortLabel = "MÁX",
+        label = "MÁXIMO",
+        fogScale = 1.25f,
+        maxParticles = 180,
+        maxSkidMarks = 110,
+        weatherCount = 28,
+        speedStreakCount = 26,
+        showSpectators = true,
+        showBalloons = true,
+        showUnderglow = true,
+        showShadows = true,
+        enableSpecular = true,
+        cullDistanceSq = 250f * 250f
+    );
+
+    fun next(): GraphicsQuality {
+        val all = entries
+        return all[(ordinal + 1) % all.size]
+    }
 }
 
 enum class RacePhase {
@@ -426,6 +524,7 @@ data class PlayerProgress(
     val selectedTrackId: String = "costa_solar",
     val soundEnabled: Boolean = true,
     val controlMode: ControlMode = ControlMode.BUTTONS,
+    val graphicsQuality: GraphicsQuality = GraphicsQuality.HIGH,
     val customization: CarCustomization = CarCustomization(),
     val upgrades: CarUpgrades = CarUpgrades(),
     val records: Map<String, TrackRecord> = emptyMap(),
@@ -547,7 +646,8 @@ data class RaceResult(
     val storyObjectiveMet: Boolean = false,
     val storyRewardCoins: Int = 0,
     val unlockedNextChapterTitle: String? = null,
-    val storyCompletedNow: Boolean = false
+    val storyCompletedNow: Boolean = false,
+    val previousBestRaceMs: Long = 0L
 ) {
     val totalCoinsEarned: Int
         get() = coinsCollected + positionBonus + careerBonusCoins + driftBonusCoins + storyRewardCoins

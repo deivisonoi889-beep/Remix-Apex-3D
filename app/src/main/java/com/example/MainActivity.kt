@@ -48,6 +48,7 @@ import com.example.ui.GameViewModel
 import com.example.ui.screens.CareerOverlay
 import com.example.ui.screens.FreeRoamHudOverlay
 import com.example.ui.screens.GarageOverlay
+import com.example.ui.screens.GlobalLeaderboardOverlay
 import com.example.ui.screens.MainMenuOverlay
 import com.example.ui.screens.PauseOverlay
 import com.example.ui.screens.RaceHudOverlay
@@ -163,6 +164,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                 val previewCarId by vm.garagePreviewCarId.collectAsStateWithLifecycle()
                 val isPaused by vm.isPaused.collectAsStateWithLifecycle()
                 val insufficientCoins by vm.insufficientCoinsFlag.collectAsStateWithLifecycle()
+                val leaderboardTrackId by vm.leaderboardTrackId.collectAsStateWithLifecycle()
+                val leaderboardEntries by vm.leaderboardEntries.collectAsStateWithLifecycle()
+                val leaderboardLoading by vm.leaderboardLoading.collectAsStateWithLifecycle()
+                val leaderboardError by vm.leaderboardError.collectAsStateWithLifecycle()
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     // Continuous full-bleed 3D OpenGL ES world behind Game screens
@@ -181,6 +186,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                                 onPlayClick = vm::startRace,
                                 onGarageClick = vm::openGarage,
                                 onTracksClick = vm::openTracks,
+                                onGlobalRankingClick = { vm.openGlobalLeaderboard() },
+                                onCycleGraphics = vm::cycleGraphicsQuality,
                                 onToggleSound = vm::toggleSound,
                                 onToggleControls = vm::toggleControlMode
                             )
@@ -235,6 +242,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                             )
                             if (isPaused) {
                                 PauseOverlay(
+                                    graphicsQuality = progress.graphicsQuality,
+                                    onCycleGraphics = vm::cycleGraphicsQuality,
                                     onResume = vm::resumeRace,
                                     onRestart = vm::restartCurrentRace,
                                     onMenu = vm::openMenu
@@ -266,9 +275,22 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                                     onCareer = vm::openCareer,
                                     onStory = vm::openStory,
                                     onGarage = vm::openGarage,
+                                    onOpenGlobalRanking = { trackId -> vm.openGlobalLeaderboard(trackId) },
                                     onMenu = vm::openMenu
                                 )
                             }
+                        }
+                        GameScreen.GLOBAL_LEADERBOARD -> {
+                            GlobalLeaderboardOverlay(
+                                progress = progress,
+                                selectedTrackId = leaderboardTrackId,
+                                entries = leaderboardEntries,
+                                isLoading = leaderboardLoading,
+                                errorMessage = leaderboardError,
+                                onSelectTrack = vm::selectLeaderboardTrack,
+                                onSignedIn = vm::onLeaderboardSignedIn,
+                                onBack = vm::closeGlobalLeaderboard
+                            )
                         }
                     }
                 }

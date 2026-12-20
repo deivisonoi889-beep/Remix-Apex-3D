@@ -294,15 +294,42 @@ fun RaceHudOverlay(
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, CockpitBorder)
                 ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = formatRaceTime(hud.raceTimeMs),
-                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                            color = TextPrimary
-                        )
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = stringResource(R.string.label_race_timer),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                                color = TextSecondary
+                            )
+                            Text(
+                                text = formatRaceTime(hud.raceTimeMs),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = 14.sp,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = TextPrimary
+                            )
+                        }
+                        Box(modifier = Modifier.width(1.dp).height(24.dp).background(CockpitBorder))
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = if (hud.bestLapMs > 0L) "VOLTA • REC ${formatRaceTime(hud.bestLapMs)}" else stringResource(R.string.label_current_lap),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontFeatureSettings = "tnum"),
+                                color = if (hud.bestLapMs > 0L) NitroCyan else TextSecondary
+                            )
+                            Text(
+                                text = formatRaceTime(hud.currentLapMs),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = 13.sp,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = NitroCyan
+                            )
+                        }
                     }
                 }
 

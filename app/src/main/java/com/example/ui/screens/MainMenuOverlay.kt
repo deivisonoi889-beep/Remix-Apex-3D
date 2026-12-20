@@ -30,10 +30,12 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -73,6 +75,8 @@ fun MainMenuOverlay(
     onPlayClick: () -> Unit,
     onGarageClick: () -> Unit,
     onTracksClick: () -> Unit,
+    onGlobalRankingClick: () -> Unit = {},
+    onCycleGraphics: () -> Unit = {},
     onToggleSound: () -> Unit,
     onToggleControls: () -> Unit
 ) {
@@ -123,11 +127,69 @@ fun MainMenuOverlay(
             }
 
             Surface(
+                onClick = onGlobalRankingClick,
+                color = CockpitGlass,
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, NitroCyan.copy(alpha = 0.60f)),
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("global_ranking_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Public,
+                        contentDescription = stringResource(R.string.label_global_ranking_title),
+                        tint = NitroCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.btn_global_ranking),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                        color = NitroCyan
+                    )
+                }
+            }
+
+            Surface(
+                onClick = onCycleGraphics,
+                color = CockpitGlass,
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, TrophyGold.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("graphics_quality_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Tune,
+                        contentDescription = stringResource(R.string.cd_graphics),
+                        tint = TrophyGold,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = progress.graphicsQuality.shortLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                        color = TextPrimary
+                    )
+                }
+            }
+
+            Surface(
                 onClick = onToggleControls,
                 color = CockpitGlass,
                 shape = RoundedCornerShape(50),
                 border = BorderStroke(1.dp, CockpitBorder),
-                modifier = Modifier.testTag("toggle_controls_button")
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("toggle_controls_button")
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),

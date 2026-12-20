@@ -25,8 +25,10 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -48,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.GameCatalog
+import com.example.data.GraphicsQuality
 import com.example.data.RaceResult
 import com.example.data.StoryMovieScript
 import com.example.ui.formatRaceTime
@@ -63,6 +66,8 @@ import com.example.ui.theme.TrophyGold
 
 @Composable
 fun PauseOverlay(
+    graphicsQuality: GraphicsQuality = GraphicsQuality.HIGH,
+    onCycleGraphics: () -> Unit = {},
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onMenu: () -> Unit
@@ -97,6 +102,30 @@ fun PauseOverlay(
                     Icon(Icons.Default.PlayArrow, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.btn_resume), style = MaterialTheme.typography.labelLarge)
+                }
+
+                Surface(
+                    onClick = onCycleGraphics,
+                    color = Color(0xFF182236),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, TrophyGold.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("pause_graphics_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.cd_graphics), tint = TrophyGold, modifier = Modifier.size(18.dp))
+                            Text(stringResource(R.string.label_graphics), style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                        }
+                        Text(
+                            text = graphicsQuality.label,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black),
+                            color = TrophyGold
+                        )
+                    }
                 }
 
                 Surface(
@@ -141,6 +170,7 @@ fun ResultOverlay(
     onCareer: () -> Unit,
     onStory: () -> Unit,
     onGarage: () -> Unit,
+    onOpenGlobalRanking: (String) -> Unit = {},
     onMenu: () -> Unit
 ) {
     BackHandler(onBack = onMenu)
@@ -295,6 +325,43 @@ fun ResultOverlay(
                     ResultStat(stringResource(R.string.label_best_lap), formatRaceTime(result.bestLapMs), NitroCyan)
                     if (result.driftPoints > 0) {
                         ResultStat("DRIFT", "${result.driftPoints}", TrophyGold)
+                    }
+                }
+
+                if (result.previousBestRaceMs > 0L) {
+                    val deltaMs = result.totalTimeMs - result.previousBestRaceMs
+                    val isFaster = deltaMs < 0L
+                    val deltaText = (if (isFaster) "" else "+") + "%.2fs vs seu recorde".format(deltaMs / 1000.0)
+                    Text(
+                        text = deltaText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Bold),
+                        color = if (isFaster) SignalGreen else TextSecondary
+                    )
+                }
+
+                Surface(
+                    onClick = { onOpenGlobalRanking(result.trackId) },
+                    color = NitroCyan.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, NitroCyan.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("result_global_button")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    ) {
+                        Icon(Icons.Default.Public, contentDescription = null, tint = NitroCyan, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "VER MAIS RÁPIDOS NO GLOBAL",
+                            color = NitroCyan,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Black
+                        )
                     }
                 }
 

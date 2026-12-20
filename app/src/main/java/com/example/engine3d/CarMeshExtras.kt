@@ -158,25 +158,24 @@ object CarMeshExtras {
         }.build()
     )
 
-    fun buildWheelStyleRimMap(): Map<String, GpuMesh> = mapOf(
-        "deep_dish" to buildRimMesh(radius = 0.25f, width = 0.33f, spokes = 5, dish = true),
-        "aero" to buildRimMesh(radius = 0.26f, width = 0.31f, spokes = 12, dish = false),
-        "rally_mesh" to buildRimMesh(radius = 0.24f, width = 0.32f, spokes = 8, dish = false)
-    )
+    fun buildUnitTire(): GpuMesh = MeshBuilder().apply {
+        // Built at radius=1.0, width=1.0 so ApexRenderer scales cleanly to exact per-car radius & width!
+        wheelTireX(radius = 1.0f, width = 1.0f, segments = 20, tireR = 0.095f, tireG = 0.098f, tireB = 0.112f)
+    }.build()
 
-    private fun buildRimMesh(radius: Float, width: Float, spokes: Int, dish: Boolean): GpuMesh {
-        val b = MeshBuilder()
-        val hw = width * 0.5f + 0.015f
-        val step = (2.0 * PI / spokes).toFloat()
-        for (i in 0 until spokes) {
-            val a0 = i * step
-            val a1 = a0 + step * (if (spokes >= 10) 0.85f else 0.42f)
-            val y0 = cos(a0) * radius; val z0 = sin(a0) * radius
-            val y1 = cos(a1) * radius; val z1 = sin(a1) * radius
-            val innerX = if (dish) 0.04f else 0f
-            b.triFlat(-hw + innerX, 0f, 0f, -hw, y0, z0, -hw, y1, z1, 1f, 1f, 1f)
-            b.triFlat(hw - innerX, 0f, 0f, hw, y1, z1, hw, y0, z0, 1f, 1f, 1f)
-        }
-        return b.build()
-    }
+    fun buildUnitCaliper(): GpuMesh = MeshBuilder().apply {
+        box(0f, 0.22f, -0.44f, 0.90f, 0.44f, 0.28f, 1f, 1f, 1f)
+    }.build()
+
+    fun buildFallbackHeadlights(): GpuMesh = MeshBuilder().apply {
+        box(-0.62f, 0.68f, -2.26f, 0.38f, 0.10f, 0.10f, 1f, 1f, 1f)
+        box(0.62f, 0.68f, -2.26f, 0.38f, 0.10f, 0.10f, 1f, 1f, 1f)
+    }.build()
+
+    fun buildWheelStyleRimMap(): Map<String, GpuMesh> = mapOf(
+        "spoke" to MeshBuilder().apply { wheelRimX(radius = 1.0f, width = 1.0f, segments = 20, spokes = 5) }.build(),
+        "deep_dish" to MeshBuilder().apply { wheelRimX(radius = 1.0f, width = 1.08f, segments = 20, spokes = 6) }.build(),
+        "aero" to MeshBuilder().apply { wheelRimX(radius = 1.0f, width = 1.02f, segments = 20, spokes = 12) }.build(),
+        "rally_mesh" to MeshBuilder().apply { wheelRimX(radius = 1.0f, width = 1.04f, segments = 20, spokes = 8) }.build()
+    )
 }
