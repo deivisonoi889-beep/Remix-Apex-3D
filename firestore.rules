@@ -1,0 +1,267 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUnlockedCars(cars) {
+      return cars is list
+        && cars.size() >= 1
+        && cars.size() <= 30
+        && cars.hasOnly([
+          'strada_gt', 'vortex_rs', 'kitsune_drift', 'apex_titan',
+          'rosso_488', 'porsche_gt3', 'nsx_type_r', 'toro_svj',
+          'skyline_r34', 'supra_mk4', 'rx7_spirit', 'silvia_s15',
+          'mustang_gt', 'charger_rt', 'camaro_zl1', 'impreza_wrc',
+          'lancer_evo', 'delta_hf', 'valkyrie_lm', 'audace_lmp1',
+          'f1_silver', 'monza_spyder', 'neon_evx', 'baja_raptor'
+        ])
+        && 'strada_gt' in cars;
+    }
+
+    function isValidCustomization(custom) {
+      return custom is map
+        && custom.size() >= 9
+        && custom.size() <= 17
+        && custom.keys().hasOnly([
+          'finishId', 'rimId', 'spoilerId', 'underglowId', 'liveryId',
+          'tintId', 'stanceId', 'headlightId', 'nitroFlameId',
+          'wheelStyleId', 'caliperId', 'smokeId', 'bodyKitId',
+          'hoodId', 'exhaustId', 'camberId', 'roofId'
+        ]);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'coins',
+          'unlockedCarIds',
+          'selectedCarId',
+          'selectedPaintId',
+          'selectedTrackId',
+          'soundEnabled',
+          'controlMode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'coins',
+          'unlockedCarIds',
+          'selectedCarId',
+          'selectedPaintId',
+          'selectedTrackId',
+          'soundEnabled',
+          'controlMode',
+          'customization',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.coins is int && data.coins >= 0 && data.coins <= 10000000
+        && isValidUnlockedCars(data.unlockedCarIds)
+        && isValidId(data.selectedCarId) && data.selectedCarId.size() <= 40
+        && isValidId(data.selectedPaintId) && data.selectedPaintId.size() <= 40
+        && isValidId(data.selectedTrackId) && data.selectedTrackId.size() <= 40
+        && data.soundEnabled is bool
+        && data.controlMode in ['BUTTONS', 'TILT']
+        && (!('customization' in data) || isValidCustomization(data.customization))
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTrackRecord(data, trackId) {
+      return data.keys().hasAll(['trackId', 'bestRaceMs', 'bestLapMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['trackId', 'bestRaceMs', 'bestLapMs', 'createdAt', 'updatedAt'])
+        && data.trackId == trackId
+        && isValidId(data.trackId)
+        && data.bestRaceMs is int && data.bestRaceMs >= 0 && data.bestRaceMs <= 36000000
+        && data.bestLapMs is int && data.bestLapMs >= 0 && data.bestLapMs <= 36000000
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCareerStage(data, stageId) {
+      return data.keys().hasAll(['stageId', 'bestPosition', 'stars', 'bestRaceMs', 'stageCompleted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['stageId', 'bestPosition', 'stars', 'bestRaceMs', 'stageCompleted', 'createdAt', 'updatedAt'])
+        && data.stageId == stageId
+        && isValidId(data.stageId)
+        && data.bestPosition is int && data.bestPosition >= 0 && data.bestPosition <= 4
+        && data.stars is int && data.stars >= 0 && data.stars <= 3
+        && data.bestRaceMs is int && data.bestRaceMs >= 0 && data.bestRaceMs <= 36000000
+        && data.stageCompleted is bool
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStoryChapter(data, chapterId) {
+      return data.keys().hasAll(['chapterId', 'chapterCompleted', 'bestPosition', 'bestDriftPoints', 'bestRaceMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['chapterId', 'chapterCompleted', 'bestPosition', 'bestDriftPoints', 'bestRaceMs', 'choiceId', 'createdAt', 'updatedAt'])
+        && data.chapterId == chapterId
+        && isValidId(data.chapterId)
+        && data.chapterCompleted is bool
+        && data.bestPosition is int && data.bestPosition >= 0 && data.bestPosition <= 4
+        && data.bestDriftPoints is int && data.bestDriftPoints >= 0 && data.bestDriftPoints <= 500000
+        && data.bestRaceMs is int && data.bestRaceMs >= 0 && data.bestRaceMs <= 36000000
+        && (!('choiceId' in data) || (data.choiceId is string && data.choiceId.size() <= 40))
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPresence(data, userId) {
+      return data.keys().hasAll(['userId', 'displayName', 'region', 'online', 'lastSeen'])
+        && data.keys().hasOnly(['userId', 'displayName', 'region', 'online', 'lastSeen'])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 32
+        && data.region in ['BR', 'PT', 'EN', 'ES', 'EU', 'JP']
+        && data.online is bool
+        && isValidTimestamp(data.lastSeen);
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidUserProfile(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'coins',
+          'unlockedCarIds',
+          'selectedCarId',
+          'selectedPaintId',
+          'selectedTrackId',
+          'soundEnabled',
+          'controlMode',
+          'customization',
+          'updatedAt'
+        ])
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidUserProfile(request.resource.data, userId);
+      allow delete: if isOwner(userId);
+
+      match /records/{trackId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidTrackRecord(request.resource.data, trackId);
+        allow update: if isOwner(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'bestRaceMs',
+            'bestLapMs',
+            'updatedAt'
+          ])
+          && request.resource.data.trackId == resource.data.trackId
+          && request.resource.data.createdAt == resource.data.createdAt
+          && isValidTrackRecord(request.resource.data, trackId);
+        allow delete: if isOwner(userId);
+      }
+
+      match /career/{stageId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidCareerStage(request.resource.data, stageId);
+        allow update: if isOwner(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'bestPosition',
+            'stars',
+            'bestRaceMs',
+            'stageCompleted',
+            'updatedAt'
+          ])
+          && request.resource.data.stageId == resource.data.stageId
+          && request.resource.data.createdAt == resource.data.createdAt
+          && isValidCareerStage(request.resource.data, stageId);
+        allow delete: if isOwner(userId);
+      }
+
+      match /story/{chapterId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidStoryChapter(request.resource.data, chapterId);
+        allow update: if isOwner(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'chapterCompleted',
+            'bestPosition',
+            'bestDriftPoints',
+            'bestRaceMs',
+            'choiceId',
+            'updatedAt'
+          ])
+          && request.resource.data.chapterId == resource.data.chapterId
+          && request.resource.data.createdAt == resource.data.createdAt
+          && isValidStoryChapter(request.resource.data, chapterId);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // Live online player presence across regional servers
+    match /presence/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn() && resource.data.online == true;
+      allow create: if isOwner(userId) && isValidPresence(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && request.resource.data.userId == resource.data.userId
+        && isValidPresence(request.resource.data, userId);
+      allow delete: if isOwner(userId);
+    }
+
+    // Online 1v1 multiplayer rooms
+    match /rooms/{roomCode} {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidRoomCode(roomCode)
+        && request.resource.data.roomCode == roomCode
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.memberUids == [request.auth.uid]
+        && request.resource.data.region in ['BR', 'PT', 'EN', 'ES', 'EU', 'JP']
+        && request.resource.data.status == 'WAITING'
+        && request.resource.data.laps is int
+        && request.resource.data.laps >= 1
+        && request.resource.data.laps <= 5
+        && isValidTimestamp(request.resource.data.createdAt)
+        && isValidTimestamp(request.resource.data.updatedAt);
+      allow update: if isSignedIn()
+        && request.resource.data.roomCode == resource.data.roomCode
+        && request.resource.data.hostUid == resource.data.hostUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidTimestamp(request.resource.data.updatedAt)
+        && request.resource.data.status in ['WAITING', 'RACING', 'FINISHED']
+        && (
+          (
+            resource.data.status == 'WAITING'
+            && !('guestUid' in resource.data)
+            && request.resource.data.guestUid == request.auth.uid
+            && request.resource.data.memberUids == [resource.data.hostUid, request.auth.uid]
+          )
+          || (request.auth.uid in resource.data.memberUids)
+        );
+      allow delete: if isSignedIn() && resource.data.hostUid == request.auth.uid;
+    }
+  }
+}

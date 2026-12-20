@@ -1,0 +1,8 @@
+{
+  "name": "Remix Apex 3D",
+  "description": "Jogo de corrida 3D em terceira pessoa com pistas com relevo, garagem 3D, IA competitiva e progresso salvo na nuvem.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

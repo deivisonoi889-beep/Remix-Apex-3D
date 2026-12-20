@@ -1,0 +1,162 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Cloud save profile storing coins, unlocked cars, equipped selections, and preferences for a signed-in racer.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user."
+        },
+        "coins": {
+          "type": "integer",
+          "description": "Total earned racing coins."
+        },
+        "unlockedCarIds": {
+          "type": "array",
+          "description": "List of unlocked car catalog IDs (max 10)."
+        },
+        "selectedCarId": {
+          "type": "string",
+          "description": "Currently equipped car catalog ID."
+        },
+        "selectedPaintId": {
+          "type": "string",
+          "description": "Currently equipped paint catalog ID."
+        },
+        "selectedTrackId": {
+          "type": "string",
+          "description": "Last selected track catalog ID."
+        },
+        "soundEnabled": {
+          "type": "boolean",
+          "description": "Whether procedural audio effects are enabled."
+        },
+        "controlMode": {
+          "type": "string",
+          "enum": ["BUTTONS", "TILT"],
+          "description": "Steering input mode."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "coins",
+        "unlockedCarIds",
+        "selectedCarId",
+        "selectedPaintId",
+        "selectedTrackId",
+        "soundEnabled",
+        "controlMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TrackRecord": {
+      "title": "TrackRecord",
+      "description": "Best total race time and best single lap time for a specific track.",
+      "type": "object",
+      "properties": {
+        "trackId": {
+          "type": "string",
+          "description": "Track catalog ID matching the document ID."
+        },
+        "bestRaceMs": {
+          "type": "integer",
+          "description": "Fastest completed race time in milliseconds."
+        },
+        "bestLapMs": {
+          "type": "integer",
+          "description": "Fastest completed lap time in milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the record was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the record was last updated."
+        }
+      },
+      "required": [
+        "trackId",
+        "bestRaceMs",
+        "bestLapMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CareerStageProgress": {
+      "title": "CareerStageProgress",
+      "description": "Player progress and best finish for a specific career mode stage.",
+      "type": "object",
+      "properties": {
+        "stageId": {
+          "type": "string",
+          "description": "Career stage catalog ID matching the document ID."
+        },
+        "bestPosition": {
+          "type": "integer",
+          "description": "Best finishing position (0 if never finished, 1..4)."
+        },
+        "stars": {
+          "type": "integer",
+          "description": "Best star rating earned (0..3)."
+        },
+        "bestRaceMs": {
+          "type": "integer",
+          "description": "Fastest completed race time on this stage in milliseconds."
+        },
+        "stageCompleted": {
+          "type": "boolean",
+          "description": "Whether the player has achieved at least a podium finish on this stage."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the stage entry was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the stage entry was last updated."
+        }
+      },
+      "required": [
+        "stageId",
+        "bestPosition",
+        "stars",
+        "bestRaceMs",
+        "stageCompleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user cloud save root profile document."
+    },
+    "/users/{userId}/records/{trackId}": {
+      "schema": { "$ref": "#/entities/TrackRecord" },
+      "description": "Per-user best race and lap times keyed by track ID."
+    },
+    "/users/{userId}/career/{stageId}": {
+      "schema": { "$ref": "#/entities/CareerStageProgress" },
+      "description": "Per-user career stage progression keyed by stage ID."
+    }
+  }
+}
